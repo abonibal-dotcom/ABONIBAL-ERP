@@ -58,7 +58,9 @@ export type DocumentNumberAllocationResult =
             | "UNSUPPORTED_DOCUMENT_TYPE"
             | "COMMAND_TYPE_MISMATCH"
             | "ACCOUNT_BUSINESS_TIMEZONE_REQUIRED"
-            | "ACCOUNT_BUSINESS_TIMEZONE_INVALID";
+            | "ACCOUNT_BUSINESS_TIMEZONE_INVALID"
+            | "ACCOUNT_BUSINESS_TIMEZONE_NOT_CONFIGURED"
+            | "ACCOUNT_BUSINESS_TIMEZONE_STATE_CONFLICT";
     }
     | {
         kind: "conflict";
