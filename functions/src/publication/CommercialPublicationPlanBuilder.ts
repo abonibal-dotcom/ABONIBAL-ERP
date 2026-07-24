@@ -45,12 +45,17 @@ export function calculateCanonicalDocumentNumberAllocationChecksum(
     return canonicalChecksum(normalizeJsonObject({
         schemaVersion: proof.schemaVersion,
         allocationId: proof.allocationId,
+        commandId: proof.allocationId,
         accountId: proof.accountId,
         documentType: proof.documentType,
+        commandType: proof.commandType,
         targetId: proof.targetId,
         documentNumber: proof.documentNumber,
         businessDate: proof.businessDate,
-        timezone: proof.timezone
+        timezone: proof.timezone,
+        sequence: proof.sequence,
+        requestChecksum: proof.requestChecksum,
+        allocatedAt: proof.allocatedAt
     }));
 }
 
@@ -256,15 +261,24 @@ function validateDocumentNumberProof(
     if (
         proof.schemaVersion !== 1
         || !isKey(proof.allocationId)
+        || proof.allocationId !== request.commandId
         || proof.accountId !== request.accountId
         || proof.documentType !== "invoiceReturn"
+        || proof.commandType !== request.commandType
         || proof.targetId !== request.returnId
+        || proof.requestChecksum !== request.requestChecksum
+        || !Number.isSafeInteger(proof.sequence)
+        || proof.sequence <= 0
         || typeof proof.documentNumber !== "string"
-        || proof.documentNumber.trim().length === 0
+        || proof.documentNumber
+            !== `RET-${proof.businessDate}-${String(proof.sequence).padStart(4, "0")}`
         || typeof proof.businessDate !== "string"
-        || proof.businessDate.length !== 10
+        || !/^\d{8}$/.test(proof.businessDate)
         || typeof proof.timezone !== "string"
         || proof.timezone.trim().length === 0
+        || typeof proof.allocatedAt !== "number"
+        || !Number.isFinite(proof.allocatedAt)
+        || proof.allocatedAt < 0
         || !isChecksum(proof.allocationChecksum)
         || proof.allocationChecksum
             !== calculateCanonicalDocumentNumberAllocationChecksum(proof)

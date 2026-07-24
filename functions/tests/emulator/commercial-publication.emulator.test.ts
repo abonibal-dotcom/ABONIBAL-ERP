@@ -91,7 +91,9 @@ describe("atomic commercial publication on RTDB", () => {
         });
         const changedProofBase = {
             ...fixture.request.documentNumberProof,
-            documentNumber: "RET-CONFLICTING-RETRY"
+            sequence: 2,
+            documentNumber:
+                `RET-${fixture.request.documentNumberProof.businessDate}-0002`
         };
         const conflictingRequest = {
             ...fixture.request,
@@ -349,13 +351,17 @@ async function createFixture(suffix: string, quantities: number[]) {
     });
     const proofBase = {
         schemaVersion: 1 as const,
-        allocationId: `number-${suffix}`,
+        allocationId: commandId,
         accountId: ACCOUNT_ID,
         documentType: "invoiceReturn" as const,
+        commandType: "invoiceReturn.execute" as const,
         targetId: returnId,
-        documentNumber: `RET-CANONICAL-${suffix}`,
-        businessDate: "2026-07-23",
-        timezone: "Asia/Damascus"
+        documentNumber: "RET-20260723-0001",
+        businessDate: "20260723",
+        timezone: "Asia/Damascus",
+        sequence: 1,
+        requestChecksum,
+        allocatedAt: 1_000
     };
     const request: ExecuteReturnPublicationRequest = {
         schemaVersion: 1,

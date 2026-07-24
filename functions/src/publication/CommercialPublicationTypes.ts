@@ -10,11 +10,15 @@ export interface CanonicalDocumentNumberProof {
     schemaVersion: 1;
     allocationId: string;
     accountId: string;
-    documentType: "invoiceReturn";
+    documentType: "invoice" | "invoiceReturn";
+    commandType: "invoice.issue" | "invoiceReturn.execute";
     targetId: string;
     documentNumber: string;
     businessDate: string;
     timezone: string;
+    sequence: number;
+    requestChecksum: string;
+    allocatedAt: number;
     allocationChecksum: string;
 }
 

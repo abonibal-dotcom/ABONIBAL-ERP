@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { AtomicCommercialPublicationRepository } from "../../src/publication/AtomicCommercialPublicationRepository.js";
 import { AtomicCommercialPublicationService } from "../../src/publication/AtomicCommercialPublicationService.js";
 import {
-    calculateCanonicalDocumentNumberAllocationChecksum
-} from "../../src/publication/CommercialPublicationPlanBuilder.js";
+    CanonicalDocumentNumberAllocationService,
+    allocationToCanonicalDocumentNumberProof
+} from "../../src/numbering/CanonicalDocumentNumberAllocationService.js";
 import type {
     AtomicCommercialPublicationPlan,
     AtomicCommercialPublicationResult,
@@ -14,6 +15,9 @@ import {
 } from "../../src/allocation/ReturnAllocationTransaction.js";
 import { canonicalChecksum, normalizeJsonObject } from "../../src/trusted/CanonicalJson.js";
 import { InMemoryReturnAllocationRepository } from "../helpers/InMemoryReturnAllocationRepository.js";
+import {
+    InMemoryDocumentNumberAllocationRepository
+} from "../helpers/InMemoryDocumentNumberAllocationRepository.js";
 
 const NOW = 2_000;
 const ACCOUNT_ID = "publication-account";
@@ -105,16 +109,22 @@ async function fixture(lineCount = 2) {
         updatedAt: "2026-07-23T00:00:00.000Z",
         updatedBy: "actor-a"
     });
-    const proofBase = {
-        schemaVersion: 1 as const,
-        allocationId: "number-allocation-001",
+    const numberResult = await new CanonicalDocumentNumberAllocationService(
+        new InMemoryDocumentNumberAllocationRepository(),
+        { getAccountBusinessTimezone: async () => "Asia/Damascus" },
+        () => Date.parse("2026-07-23T12:00:00.000Z")
+    ).allocate({
+        schemaVersion: 1,
         accountId: ACCOUNT_ID,
-        documentType: "invoiceReturn" as const,
+        documentType: "invoiceReturn",
+        commandType: "invoiceReturn.execute",
+        commandId: COMMAND_ID,
         targetId: RETURN_ID,
-        documentNumber: "RET-CANONICAL-001",
-        businessDate: "2026-07-23",
-        timezone: "Asia/Damascus"
-    };
+        requestChecksum: REQUEST_CHECKSUM
+    });
+    if (numberResult.kind !== "allocated") {
+        throw new Error("Fixture document number allocation failed.");
+    }
     const request: ExecuteReturnPublicationRequest = {
         schemaVersion: 1,
         accountId: ACCOUNT_ID,
@@ -154,11 +164,8 @@ async function fixture(lineCount = 2) {
             processingLeaseId: "lease-001",
             processingLeaseExpiresAt: 20_000
         },
-        documentNumberProof: {
-            ...proofBase,
-            allocationChecksum:
-                calculateCanonicalDocumentNumberAllocationChecksum(proofBase)
-        },
+        documentNumberProof:
+            allocationToCanonicalDocumentNumberProof(numberResult.allocation),
         actorId: "trusted-actor"
     };
     return { allocations, repository, service, request };
