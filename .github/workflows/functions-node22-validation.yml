@@ -1,0 +1,75 @@
+name: Functions Node 22 Validation
+
+on:
+  pull_request:
+    paths:
+      - "functions/**"
+      - "src/modules/firebase/**"
+      - "scripts/assert-node22.mjs"
+      - "scripts/v1-sync-007ic-appcheck-smoke.ts"
+      - "firebase.functions.test.json"
+      - "firebase.test.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/functions-node22-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.10.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Prove Node 22 process
+        run: pnpm run validate:node22
+
+      - name: Validate browser foundation
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm run build
+          pnpm run test:appcheck
+
+      - name: Validate trusted Functions
+        run: |
+          pnpm --dir functions run build
+          pnpm --dir functions test
+
+      - name: Validate callable loading and unauthenticated denial
+        run: >
+          pnpm dlx firebase-tools@15.22.3 emulators:exec
+          --only functions
+          --config firebase.functions.test.json
+          --project abonibal-erp-test
+          "node functions/tests/emulator/functions-emulator-smoke.mjs"
+
+      - name: Validate trusted database emulator suites
+        run: >
+          pnpm dlx firebase-tools@15.22.3 emulators:exec
+          --only database
+          --config firebase.test.json
+          --project abonibal-erp-test
+          "pnpm --dir functions exec vitest run
+          --no-file-parallelism
+          tests/emulator/receipt-rules.emulator.test.ts
+          tests/emulator/return-allocation.emulator.test.ts
+          tests/emulator/commercial-publication.emulator.test.ts
+          tests/emulator/document-number-allocation.emulator.test.ts
+          tests/emulator/account-business-timezone.emulator.test.ts"

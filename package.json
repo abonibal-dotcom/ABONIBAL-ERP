@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:appcheck": "node scripts/v1-sync-007ic-appcheck-smoke.ts",
+    "validate:node22": "node scripts/assert-node22.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.1",

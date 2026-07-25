@@ -1,8 +1,4 @@
-declare const require: (moduleId: string) => unknown;
-
-const { readFileSync } = require("node:fs") as {
-    readFileSync(path: string, encoding: string): string;
-};
+import { readFileSync } from "node:fs";
 import type { Driver } from "../src/core/persistence/Driver.ts";
 import type { AuthState } from "../src/modules/auth/AuthState.ts";
 import type { AuthStateService } from "../src/modules/auth/AuthStateService.ts";
