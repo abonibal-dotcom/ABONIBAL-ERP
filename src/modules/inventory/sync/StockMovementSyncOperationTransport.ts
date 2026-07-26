@@ -5,6 +5,11 @@ import {
 } from "../../sync/SyncContracts";
 import type { SyncOperation } from "../../sync/SyncOperation";
 import type { FirebaseProjectIdProvider } from "../../sync/master-data/MasterDataSyncOperationTransport";
+import { readStockMovementAppendPayload } from "./StockMovementSyncOperation";
+import {
+    assertClientStockMovementCloudAction,
+    StockMovementAuthorityError
+} from "./StockMovementSyncAuthority";
 import {
     createStockMovementCloudEnvelope,
     normalizeStockMovementCloudEnvelope,
@@ -49,6 +54,8 @@ implements SyncOperationTransport {
                 "No StockMovement append transport is configured for this operation."
             );
         }
+
+        this.assertClientAuthorizedRoute(operation);
 
         const envelope = createStockMovementCloudEnvelope(operation);
         const receiptPath = stockMovementCloudReceiptPath(
@@ -125,6 +132,24 @@ implements SyncOperationTransport {
             cloudRevision: 1,
             cloudChecksum: envelope.meta.writeSetChecksum
         };
+    }
+
+    private assertClientAuthorizedRoute(operation: SyncOperation): void {
+        try {
+            const movement = readStockMovementAppendPayload(operation);
+
+            assertClientStockMovementCloudAction(
+                movement,
+                operation.cloudAction
+            );
+        } catch (error) {
+            throw new SyncTransportError(
+                error instanceof StockMovementAuthorityError
+                    ? error.code.toLowerCase()
+                    : "stock_movement_authority_conflict",
+                "StockMovement operation is not authorized for this exact client route."
+            );
+        }
     }
 
     private preflightResult(

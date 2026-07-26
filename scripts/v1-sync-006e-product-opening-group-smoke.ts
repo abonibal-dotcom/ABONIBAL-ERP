@@ -782,7 +782,11 @@ const checks: Check[] = [
         run: () => {
             const source = readFileSync("src/core/Container.ts", "utf8");
             assert(source.includes("StockMovementSyncOperationTransport"), "StockMovement cloud transport is missing.");
-            assert(source.includes('register("stockMovements", ["append"])'), "StockMovement append capability is missing.");
+            assert(source.includes("clientStockMovementCloudActions"), "Exact StockMovement capabilities are missing.");
+            assert(source.includes('"openingBalance"') || readFileSync(
+                "src/modules/inventory/sync/StockMovementSyncAuthority.ts",
+                "utf8"
+            ).includes('"openingBalance"'), "Opening StockMovement capability is missing.");
         }
     },
     {

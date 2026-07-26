@@ -12,6 +12,11 @@ import {
     buildProductOpeningStockMovementIdentity,
     type StockMovement
 } from "../StockMovement";
+import {
+    assertStockMovementCloudAction,
+    clientStockMovementCloudActionFor,
+    type StockMovementCloudAction
+} from "./StockMovementSyncAuthority";
 
 export interface StockMovementAppendPayload {
     intended: JsonObject;
@@ -19,8 +24,13 @@ export interface StockMovementAppendPayload {
 
 export function buildStockMovementAppendOperation(
     movement: StockMovement,
-    createdAt: string
+    createdAt: string,
+    cloudAction?: StockMovementCloudAction
 ): SyncOperationInput {
+    if (cloudAction) {
+        assertStockMovementCloudAction(movement, cloudAction);
+    }
+
     const intended = toJsonObject(movement);
     const writeSetChecksum = canonicalChecksum(intended);
     const idempotencyKey = stockMovementIdempotencyKey(movement);
@@ -34,11 +44,23 @@ export function buildStockMovementAppendOperation(
         module: "stockMovements",
         recordId: requireKeySafeText(movement.id, "movementId"),
         operationType: "append",
+        ...(cloudAction ? { cloudAction } : {}),
         idempotencyKey,
         writeSetChecksum,
         safePayload: { intended } satisfies StockMovementAppendPayload,
         createdAt: requireText(createdAt, "createdAt")
     };
+}
+
+export function buildClientStockMovementAppendOperation(
+    movement: StockMovement,
+    createdAt: string
+): SyncOperationInput {
+    return buildStockMovementAppendOperation(
+        movement,
+        createdAt,
+        clientStockMovementCloudActionFor(movement)
+    );
 }
 
 export function buildOpeningStockMovementAppendOperation(
@@ -53,13 +75,50 @@ export function buildOpeningStockMovementAppendOperation(
         throw new Error("Opening stock movement identity is invalid.");
     }
 
-    const operation = buildStockMovementAppendOperation(movement, createdAt);
+    const operation = buildStockMovementAppendOperation(
+        movement,
+        createdAt,
+        "openingBalance"
+    );
 
     if (operation.idempotencyKey !== identity.idempotencyKey) {
         throw new Error("Opening stock movement idempotency identity is invalid.");
     }
 
     return operation;
+}
+
+export function buildInvoiceIssueStockMovementAppendOperation(
+    movement: StockMovement,
+    createdAt: string
+): SyncOperationInput {
+    return buildStockMovementAppendOperation(
+        movement,
+        createdAt,
+        "trustedInvoiceIssue"
+    );
+}
+
+export function buildInvoiceCancellationStockMovementAppendOperation(
+    movement: StockMovement,
+    createdAt: string
+): SyncOperationInput {
+    return buildStockMovementAppendOperation(
+        movement,
+        createdAt,
+        "trustedInvoiceCancellation"
+    );
+}
+
+export function buildInvoiceReturnExecutionStockMovementAppendOperation(
+    movement: StockMovement,
+    createdAt: string
+): SyncOperationInput {
+    return buildStockMovementAppendOperation(
+        movement,
+        createdAt,
+        "trustedInvoiceReturnExecution"
+    );
 }
 
 export function readStockMovementAppendPayload(
@@ -79,7 +138,8 @@ export function readStockMovementAppendPayload(
     const movement = intended as unknown as StockMovement;
     const expected = buildStockMovementAppendOperation(
         movement,
-        operation.createdAt
+        operation.createdAt,
+        operation.cloudAction as StockMovementCloudAction | undefined
     );
 
     if (

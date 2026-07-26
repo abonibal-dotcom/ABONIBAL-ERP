@@ -49,6 +49,7 @@ import { InventoryService } from "../modules/inventory/services/InventoryService
 import { StockMovementLocalMutationApplier } from "../modules/inventory/sync/StockMovementLocalMutationApplier";
 import { StockMovementSyncAdapter } from "../modules/inventory/sync/StockMovementSyncAdapter";
 import { StockMovementSyncOperationTransport } from "../modules/inventory/sync/StockMovementSyncOperationTransport";
+import { clientStockMovementCloudActions } from "../modules/inventory/sync/StockMovementSyncAuthority";
 import { InvoiceRepository } from "../modules/sales/repositories/InvoiceRepository";
 import { InvoiceSyncRepository } from "../modules/sales/repositories/InvoiceSyncRepository";
 import { InvoiceSyncStateRepository } from "../modules/sales/repositories/InvoiceSyncStateRepository";
@@ -113,7 +114,11 @@ export class Container {
         syncCloudCapabilityRegistry.register("products", ["create", "update"]);
         syncCloudCapabilityRegistry.register("customers", ["create", "update"]);
         syncCloudCapabilityRegistry.register("suppliers", ["create", "update"]);
-        syncCloudCapabilityRegistry.register("stockMovements", ["append"]);
+        syncCloudCapabilityRegistry.registerSpecific(
+            "stockMovements",
+            "append",
+            clientStockMovementCloudActions
+        );
         syncCloudCapabilityRegistry.register("invoices", ["create", "update"]);
         syncCloudCapabilityRegistry.registerSpecific(
             "invoiceReturns",
@@ -182,10 +187,14 @@ export class Container {
             ["products", "customers", "suppliers"],
             masterDataSyncOperationTransport
         );
-        syncOperationTransport.register(
-            ["stockMovements"],
-            stockMovementSyncOperationTransport
-        );
+        for (const cloudAction of clientStockMovementCloudActions) {
+            syncOperationTransport.registerSpecific(
+                "stockMovements",
+                "append",
+                cloudAction,
+                stockMovementSyncOperationTransport
+            );
+        }
         syncOperationTransport.register(
             ["invoices"],
             invoiceSyncOperationTransport
