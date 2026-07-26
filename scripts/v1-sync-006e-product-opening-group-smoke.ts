@@ -1,8 +1,4 @@
-declare const require: (moduleId: string) => unknown;
-
-const { readFileSync } = require("node:fs") as {
-    readFileSync(path: string, encoding: string): string;
-};
+import { readFileSync } from "node:fs";
 import type { Driver } from "../src/core/persistence/Driver.ts";
 import type { AuthState } from "../src/modules/auth/AuthState.ts";
 import type { AuthStateService } from "../src/modules/auth/AuthStateService.ts";
@@ -786,7 +782,11 @@ const checks: Check[] = [
         run: () => {
             const source = readFileSync("src/core/Container.ts", "utf8");
             assert(source.includes("StockMovementSyncOperationTransport"), "StockMovement cloud transport is missing.");
-            assert(source.includes('register("stockMovements", ["append"])'), "StockMovement append capability is missing.");
+            assert(source.includes("clientStockMovementCloudActions"), "Exact StockMovement capabilities are missing.");
+            assert(source.includes('"openingBalance"') || readFileSync(
+                "src/modules/inventory/sync/StockMovementSyncAuthority.ts",
+                "utf8"
+            ).includes('"openingBalance"'), "Opening StockMovement capability is missing.");
         }
     },
     {

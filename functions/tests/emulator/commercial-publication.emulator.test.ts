@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import {
     assertFails,
-    assertSucceeds,
     initializeTestEnvironment,
     type RulesTestEnvironment
 } from "@firebase/rules-unit-testing";
@@ -213,10 +212,10 @@ describe("current TEST rules boundary", () => {
         }));
     });
 
-    it("documents the pending trusted gate: a member can still create a commercial movement", async () => {
+    it("denies direct commercial movement creation by an account member", async () => {
         const member = environment.authenticatedContext(MEMBER_UID);
         const movementId = "synthetic-client-sale-return";
-        await assertSucceeds(set(ref(
+        await assertFails(set(ref(
             member.database(),
             `accounts/${ACCOUNT_ID}/stockMovements/${movementId}`
         ), {

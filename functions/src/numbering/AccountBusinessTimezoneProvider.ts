@@ -7,6 +7,8 @@ export class AccountBusinessTimezoneConfigurationError extends Error {
         public readonly code:
             | "ACCOUNT_BUSINESS_TIMEZONE_REQUIRED"
             | "ACCOUNT_BUSINESS_TIMEZONE_INVALID"
+            | "ACCOUNT_BUSINESS_TIMEZONE_NOT_CONFIGURED"
+            | "ACCOUNT_BUSINESS_TIMEZONE_STATE_CONFLICT"
     ) {
         super(code);
         this.name = "AccountBusinessTimezoneConfigurationError";
@@ -21,6 +23,16 @@ export function requireValidIanaTimezone(value: string | null): string {
     }
 
     const timezone = value.trim();
+    if (
+        timezone !== "UTC"
+        && !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z][A-Za-z0-9._+-]*)+$/.test(
+            timezone
+        )
+    ) {
+        throw new AccountBusinessTimezoneConfigurationError(
+            "ACCOUNT_BUSINESS_TIMEZONE_INVALID"
+        );
+    }
     try {
         const resolved = new Intl.DateTimeFormat("en-US", {
             timeZone: timezone

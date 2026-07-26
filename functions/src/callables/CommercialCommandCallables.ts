@@ -13,7 +13,7 @@ import {
 } from "../trusted/CommercialCommandValidation.js";
 import { mapCallableError } from "./CallableErrorMapping.js";
 
-const CALLABLE_OPTIONS = {
+export const COMMERCIAL_CALLABLE_OPTIONS = {
     enforceAppCheck: true,
     region: "us-central1"
 } as const;
@@ -29,7 +29,7 @@ export function createCommercialCommandCallables(app: App) {
     );
 
     const submitCommercialCommand = onCall(
-        CALLABLE_OPTIONS,
+        COMMERCIAL_CALLABLE_OPTIONS,
         async (request: CallableRequest<unknown>) => {
             try {
                 assertCallableAuthentication(request);
@@ -43,7 +43,7 @@ export function createCommercialCommandCallables(app: App) {
     );
 
     const getCommercialCommandReceipt = onCall(
-        CALLABLE_OPTIONS,
+        COMMERCIAL_CALLABLE_OPTIONS,
         async (request: CallableRequest<unknown>) => {
             try {
                 assertCallableAuthentication(request);

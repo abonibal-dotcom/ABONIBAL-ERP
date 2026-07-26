@@ -12,7 +12,8 @@ import { StockMovementSyncRepository } from "../src/modules/inventory/repositori
 import { InventoryService } from "../src/modules/inventory/services/InventoryService.ts";
 import { StockMovementLocalMutationApplier } from "../src/modules/inventory/sync/StockMovementLocalMutationApplier.ts";
 import { StockMovementSyncAdapter } from "../src/modules/inventory/sync/StockMovementSyncAdapter.ts";
-import { buildStockMovementAppendOperation } from "../src/modules/inventory/sync/StockMovementSyncOperation.ts";
+import { clientStockMovementCloudActions } from "../src/modules/inventory/sync/StockMovementSyncAuthority.ts";
+import { buildClientStockMovementAppendOperation } from "../src/modules/inventory/sync/StockMovementSyncOperation.ts";
 import { StockMovementSyncOperationTransport } from "../src/modules/inventory/sync/StockMovementSyncOperationTransport.ts";
 import {
     createStockMovementCloudEnvelope,
@@ -199,7 +200,11 @@ function createInventoryHarness(
     const capabilities = new SyncCloudCapabilityRegistry();
 
     if (stockCapability) {
-        capabilities.register("stockMovements", ["append"]);
+        capabilities.registerSpecific(
+            "stockMovements",
+            "append",
+            clientStockMovementCloudActions
+        );
     }
 
     const outbox = new PersistentOutboxRepository(
@@ -364,13 +369,18 @@ function createGroupHarness(): GroupHarness {
             () => "abonibal-erp-test"
         )
     );
-    transportRegistry.register(
-        ["stockMovements"],
-        new StockMovementSyncOperationTransport(
-            store,
-            () => "abonibal-erp-test"
-        )
+    const stockMovementTransport = new StockMovementSyncOperationTransport(
+        store,
+        () => "abonibal-erp-test"
     );
+    for (const cloudAction of clientStockMovementCloudActions) {
+        transportRegistry.registerSpecific(
+            "stockMovements",
+            "append",
+            cloudAction,
+            stockMovementTransport
+        );
+    }
     const coordinator = createCoordinator({
         mode,
         outbox,
@@ -450,7 +460,7 @@ function cloudEnvelope(value: StockMovement): ReturnType<
     typeof createStockMovementCloudEnvelope
 > {
     const operation = createPendingSyncOperation(
-        buildStockMovementAppendOperation(value, timestamp)
+        buildClientStockMovementAppendOperation(value, timestamp)
     );
     const envelope = createStockMovementCloudEnvelope(operation);
     envelope.meta.serverUpdatedAt = 1_721_000_000_000;
@@ -597,7 +607,7 @@ const tests: Test[] = [
         }
     },
     {
-        name: "sale deduction append is captured exactly once",
+        name: "generic sale deduction append is rejected before capture",
         run: () => {
             const h = createInventoryHarness();
             const deduction: StockMovement = {
@@ -605,14 +615,16 @@ const tests: Test[] = [
                 referenceType: "invoice",
                 referenceId: "invoice-sync-a"
             };
-            h.synced.appendForAccount(accountId, deduction);
-            h.synced.appendForAccount(accountId, deduction);
-            assert(h.raw.allForAccount(accountId).length === 1, "Invoice deduction was duplicated locally.");
-            assert(h.outbox.allForAccount(accountId).length === 1, "Invoice deduction was not captured exactly once.");
+            assertThrows(
+                () => h.synced.appendForAccount(accountId, deduction),
+                "Generic Invoice deduction was accepted."
+            );
+            assert(h.raw.allForAccount(accountId).length === 0, "Rejected deduction changed local inventory.");
+            assert(h.outbox.allForAccount(accountId).length === 0, "Rejected deduction created outbox work.");
         }
     },
     {
-        name: "sale return append is captured exactly once",
+        name: "generic sale return append is rejected before capture",
         run: () => {
             const h = createInventoryHarness();
             const saleReturn: StockMovement = {
@@ -620,10 +632,12 @@ const tests: Test[] = [
                 referenceType: "invoice_return",
                 referenceId: "invoice-return-sync-a"
             };
-            h.synced.appendForAccount(accountId, saleReturn);
-            h.synced.appendForAccount(accountId, saleReturn);
-            assert(h.raw.allForAccount(accountId).length === 1, "Invoice return was duplicated locally.");
-            assert(h.outbox.allForAccount(accountId).length === 1, "Invoice return was not captured exactly once.");
+            assertThrows(
+                () => h.synced.appendForAccount(accountId, saleReturn),
+                "Generic Invoice return was accepted."
+            );
+            assert(h.raw.allForAccount(accountId).length === 0, "Rejected sale return changed local inventory.");
+            assert(h.outbox.allForAccount(accountId).length === 0, "Rejected sale return created outbox work.");
         }
     },
     {
@@ -656,7 +670,7 @@ const tests: Test[] = [
         name: "crash after outbox before cache recovers once",
         run: () => {
             const h = createInventoryHarness();
-            const input = buildStockMovementAppendOperation(movement("recover-before-cache", 3), timestamp);
+            const input = buildClientStockMovementAppendOperation(movement("recover-before-cache", 3), timestamp);
             h.outbox.enqueue(accountId, input);
             const capture = new DurableMutationCapture(h.outbox, () => timestamp);
             const result = capture.applyPersistedOperation(
@@ -672,7 +686,7 @@ const tests: Test[] = [
         run: () => {
             const h = createInventoryHarness();
             const value = movement("recover-after-cache", 3);
-            const input = buildStockMovementAppendOperation(value, timestamp);
+            const input = buildClientStockMovementAppendOperation(value, timestamp);
             h.outbox.enqueue(accountId, input);
             h.raw.appendForAccount(accountId, value);
             const capture = new DurableMutationCapture(h.outbox, () => timestamp);
@@ -719,7 +733,7 @@ const tests: Test[] = [
         run: async () => {
             const h = createInventoryHarness();
             const value = movement("cloud-match", 7);
-            const operation = createPendingSyncOperation(buildStockMovementAppendOperation(value, timestamp));
+            const operation = createPendingSyncOperation(buildClientStockMovementAppendOperation(value, timestamp));
             h.store.put(stockMovementRecordPath(accountId, value.id), cloudEnvelope(value));
             const result = await h.transport.execute(operation);
             assert(result.kind === "acknowledged" && result.result === "duplicate_acknowledged", "Identical cloud record did not MATCH.");
@@ -735,7 +749,7 @@ const tests: Test[] = [
                 cloudEnvelope(movement("cloud-conflict", 8))
             );
             const result = await h.transport.execute(
-                createPendingSyncOperation(buildStockMovementAppendOperation(intended, timestamp))
+                createPendingSyncOperation(buildClientStockMovementAppendOperation(intended, timestamp))
             );
             assert(result.kind === "conflict", "Divergent immutable cloud payload did not conflict.");
         }
@@ -749,7 +763,7 @@ const tests: Test[] = [
                 () => "not-the-approved-test-project"
             );
             await assertRejects(
-                () => transport.execute(createPendingSyncOperation(buildStockMovementAppendOperation(value, timestamp))),
+                () => transport.execute(createPendingSyncOperation(buildClientStockMovementAppendOperation(value, timestamp))),
                 "Non-TEST project was accepted."
             );
         }
@@ -955,7 +969,7 @@ const tests: Test[] = [
         run: () => {
             const h = createGroupHarness();
             h.service.execute(groupCommand("group-unlock"));
-            h.capabilities.register("stockMovements", ["append"]);
+            h.capabilities.registerSpecific("stockMovements", "append", ["openingBalance"]);
             const pending = h.outbox.getPending(accountId, timestamp);
             assert(pending.length === 1 && pending[0].module === "products", "Capability transition did not unlock Product first.");
             h.coordinator.dispose();
@@ -966,7 +980,7 @@ const tests: Test[] = [
         run: () => {
             const h = createGroupHarness();
             h.service.execute(groupCommand("group-no-overtake"));
-            h.capabilities.register("stockMovements", ["append"]);
+            h.capabilities.registerSpecific("stockMovements", "append", ["openingBalance"]);
             const members = h.outbox.getGroupMembers(accountId, "product-create-group-no-overtake");
             assertThrows(
                 () => h.outbox.markSyncing(accountId, members[1].operationId, timestamp),
@@ -980,7 +994,7 @@ const tests: Test[] = [
         run: async () => {
             const h = createGroupHarness();
             h.service.execute(groupCommand("group-order"));
-            h.capabilities.register("stockMovements", ["append"]);
+            h.capabilities.registerSpecific("stockMovements", "append", ["openingBalance"]);
             await h.coordinator.processNext();
             const partial = inspectSyncOperationGroup(
                 h.outbox.getGroupMembers(accountId, "product-create-group-order")
@@ -998,7 +1012,7 @@ const tests: Test[] = [
         run: async () => {
             const h = createGroupHarness();
             h.service.execute(groupCommand("group-partial"));
-            h.capabilities.register("stockMovements", ["append"]);
+            h.capabilities.registerSpecific("stockMovements", "append", ["openingBalance"]);
             await h.coordinator.processNext();
             h.store.failNextWriteContaining("stockMovements/opening-group-partial");
             await h.coordinator.processNext();
@@ -1014,7 +1028,7 @@ const tests: Test[] = [
         run: async () => {
             const h = createGroupHarness();
             h.service.execute(groupCommand("group-restart"));
-            h.capabilities.register("stockMovements", ["append"]);
+            h.capabilities.registerSpecific("stockMovements", "append", ["openingBalance"]);
             await h.coordinator.processNext();
             h.store.failNextWriteContaining("stockMovements/opening-group-restart");
             await h.coordinator.processNext();
@@ -1040,7 +1054,7 @@ const tests: Test[] = [
         run: async () => {
             const h = createGroupHarness();
             h.service.execute(groupCommand("group-product-fail"));
-            h.capabilities.register("stockMovements", ["append"]);
+            h.capabilities.registerSpecific("stockMovements", "append", ["openingBalance"]);
             h.store.failNextWriteContaining("products/group-product-fail");
             await h.coordinator.processNext();
             assert(h.store.writeCountContaining("stockMovements/opening-group-product-fail") === 0, "Movement was sent after Product failure.");
@@ -1076,7 +1090,7 @@ const tests: Test[] = [
         run: async () => {
             const registry = new SyncOperationTransportRegistry();
             await assertRejects(
-                () => registry.execute(createPendingSyncOperation(buildStockMovementAppendOperation(movement("unconfigured", 1), timestamp))),
+                () => registry.execute(createPendingSyncOperation(buildClientStockMovementAppendOperation(movement("unconfigured", 1), timestamp))),
                 "Unconfigured module transport was accepted."
             );
         }

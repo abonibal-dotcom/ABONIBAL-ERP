@@ -8,7 +8,7 @@ import {
     type StockMovementRepositoryPort
 } from "./StockMovementRepository";
 import type { StockMovementLocalMutationApplier } from "../sync/StockMovementLocalMutationApplier";
-import { buildStockMovementAppendOperation } from "../sync/StockMovementSyncOperation";
+import { buildClientStockMovementAppendOperation } from "../sync/StockMovementSyncOperation";
 
 export class StockMovementSyncMutationError extends Error {
     public readonly messageSafe: string;
@@ -64,7 +64,7 @@ export class StockMovementSyncRepository implements StockMovementRepositoryPort 
             return this.cacheRepository.appendForAccount(accountId, movement);
         }
 
-        const operation = buildStockMovementAppendOperation(
+        const operation = buildClientStockMovementAppendOperation(
             movement,
             this.clock()
         );

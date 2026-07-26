@@ -1,7 +1,7 @@
 import type { AuthStateService } from "../../auth/AuthStateService";
 import type { StockMovement, StockMovementInput } from "../../inventory/StockMovement";
 import type { StockMovementRepository } from "../../inventory/repositories/StockMovementRepository";
-import { buildStockMovementAppendOperation } from "../../inventory/sync/StockMovementSyncOperation";
+import { buildInvoiceCancellationStockMovementAppendOperation } from "../../inventory/sync/StockMovementSyncOperation";
 import type { StockMovementValidator } from "../../inventory/validators/StockMovementValidator";
 import type { PersistentOutboxRepository } from "../../sync/repositories/PersistentOutboxRepository";
 import type { DurableMutationGroupCapture } from "../../sync/services/DurableMutationGroupCapture";
@@ -195,7 +195,10 @@ export class CancelInvoiceDurableCommandService {
             preparation.createdAt
         );
         const movementOperations = preparation.movements.map(movement =>
-            buildStockMovementAppendOperation(movement, preparation.createdAt)
+            buildInvoiceCancellationStockMovementAppendOperation(
+                movement,
+                preparation.createdAt
+            )
         );
         const result = this.groupCapture.capture({
             accountId: accountContext.accountId,
